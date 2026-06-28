@@ -14,6 +14,12 @@ def thumb(source, alias):
         if source.url.endswith(".svg"):
             return source.url
         else:
-            return thumbnail_url(source, alias)
+            r = thumbnail_url(source, alias)
+            # return thumb URL that easy_thumbnails would produce
+            # even if base image isn't stored in neodb-media locally
+            # (for URL rewriting/hotlinking to neodb.social)
+            if not r:
+                return source.url + ".200x200_q85_autocrop_crop-scale.jpg"
+            return r
     except Exception:
-        return ""
+        return source.url
