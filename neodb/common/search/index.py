@@ -21,25 +21,6 @@ from typesense.types.multi_search import MultiSearchRequestSchema
 
 from common.models.site_config import SiteConfig
 
-# Exceptions that any Typesense network operation may raise.
-# typesense 2.x uses httpx for transport and, after exhausting node retries,
-# re-raises the underlying httpx error (httpx.HTTPError and subclasses such as
-# ConnectError and TimeoutException) -- which is neither a TypesenseClientError
-# nor a requests.RequestException. JSONDecodeError can escape when the server
-# returns a non-JSON body on a 2xx response. RequestException is kept defensively.
-TYPESENSE_ERRORS = (
-    RequestException,
-    TypesenseClientError,
-    httpx.HTTPError,
-    JSONDecodeError,
-)
-
-
-def _backtick(s: str | int) -> str:
-    """Escape a string with backticks for Typesense filter syntax"""
-    return str(s) if isinstance(s, int) else f"`{str(s).replace('`', '\\`')}`"
-
-
 class QueryParser:
     fields = ["sort"]
     default_search_params = {
@@ -244,20 +225,16 @@ class Index:
 
     @classmethod
     def get_client(cls):
-        return Client(settings.TYPESENSE_CONNECTION)
+        logger.error(f"common.search.noop-index: get_client")
+        return None
 
     def __init__(self):
-        self._client = self.get_client()
+        logger.error(f"common.search.noop-index: __init__")
+        self._client = None
 
     def _get_collection(self, for_write=False) -> Collection:
-        collection_id = self.name + ("_write" if for_write else "_read")
-        cname = SiteConfig.system.index_aliases.get(
-            collection_id
-        ) or SiteConfig.system.index_aliases.get(self.name, self.name)
-        collection = self._client.collections[cname]
-        if not collection:
-            raise KeyError(f"Typesense: collection {collection_id} not found")
-        return collection
+        logger.error(f"common.search.noop-index: _get_collection")
+        return None
 
     @cached_property
     def read_collection(self) -> Collection:
@@ -269,127 +246,48 @@ class Index:
 
     @classmethod
     def get_schema(cls) -> CollectionCreateSchema:
-        cname = SiteConfig.system.index_aliases.get(
-            cls.name + "_write"
-        ) or SiteConfig.system.index_aliases.get(cls.name, cls.name)
+        logger.error(f"common.search.noop-index: get_schema")
         schema = {"name": cname}
-        schema.update(cls.schema)
         return schema  # type: ignore
 
     def check(self) -> CollectionSchema:
-        if not self._client.operations.is_healthy():
-            raise ValueError("Typesense: server not healthy")
+        logger.error(f"common.search.noop-index: check")
         return self.read_collection.retrieve()
 
     def create_collection(self):
-        self._client.collections.create(self.get_schema())
+        logger.error(f"common.search.noop-index: create_collection")
 
     def delete_collection(self):
-        self.write_collection.delete()
+        logger.error(f"common.search.noop-index: delete_collection")
 
     def update_schema(self, schema: CollectionUpdateSchema):
-        self.write_collection.update(schema)
+        logger.error(f"common.search.noop-index: update_schema")
 
     def initialize_collection(self, max_wait=5) -> bool:
-        try:
-            wait = max_wait
-            while not self._client.operations.is_healthy() and wait:
-                logger.warning("Typesense: server not healthy")
-                sleep(1)
-                wait -= 1
-            if not wait:
-                logger.error("Typesense: timeout waiting for server")
-                return False
-            cname = SiteConfig.system.index_aliases.get(
-                self.name + "_write"
-            ) or SiteConfig.system.index_aliases.get(self.name, self.name)
-            collection = self._client.collections[cname]
-            if collection:
-                try:
-                    i = collection.retrieve()
-                    logger.debug(f"Typesense: {cname} has {i['num_documents']} docs")
-                except ObjectNotFound:
-                    self.create_collection()
-                    logger.info(f"Typesense: {cname} created")
-                return True
-            logger.error("Typesense: server unknown error")
-        except Exception as e:
-            logger.error(f"Typesense: initialization error {e}")
+        logger.error(f"common.search.noop-index: initialize_collection")
         return False
 
     def replace_docs(self, docs: List[dict]):
-        docs = [doc for doc in docs if doc]
-        if not docs:
-            return 0
-        try:
-            rs = self.write_collection.documents.import_(docs, {"action": "upsert"})
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
-            return 0
-        c = 0
-        for r in rs:
-            e = r.get("error", None)
-            if e:
-                logger.error(f"Typesense: {self.name} import error {e}")
-                if settings.DEBUG or settings.TESTING:
-                    logger.error(f"Typesense: {docs}")
-                    logger.error(f"Typesense: {r}")
-            else:
-                c += 1
-        return c
+        logger.error(f"common.search.noop-index: replace_docs")
+        return 0
 
     def insert_docs(self, docs: List[dict]) -> int:
-        if not docs:
-            return 0
-        try:
-            rs = self.write_collection.documents.import_(docs)
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
-            return 0
-        c = 0
-        for r in rs:
-            e = r.get("error", None)
-            if e:
-                logger.error(f"Typesense: {self.name} import error {e}")
-                if settings.DEBUG:
-                    logger.error(f"Typesense: {r}")
-            else:
-                c += 1
-        return c
+        logger.error(f"common.search.noop-index: insert_docs")
+        return 0
 
     def delete_docs(self, field: str, values: Iterable[int | str] | int | str) -> int:
-        v: str = (
-            str(values)
-            if isinstance(values, (str, int))
-            else ("[" + ",".join(str(x) for x in values) + "]")
-        )
-        try:
-            r = self.write_collection.documents.delete({"filter_by": f"{field}:{v}"})
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
-            return 0
-        return (r or {}).get("num_deleted", 0)
+        logger.error(f"common.search.noop-index: delete_docs")
+        return 0
 
     def delete_all(self):
         raise NotImplementedError("Index.delete_all() must be implemented in subclass")
 
     def patch_docs(self, partial_doc: dict, doc_filter: str):
-        try:
-            self.write_collection.documents.update(
-                partial_doc, {"filter_by": doc_filter}
-            )
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
+        logger.error(f"common.search.noop-index: patch_docs")
 
     def get_doc(self, doc_id: int | str) -> dict | None:
-        try:
-            return self.read_collection.documents[str(doc_id)].retrieve()
-        except ObjectNotFound:
-            # a missing document is an expected result, not a failure
-            raise
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
-            return None
+        logger.error(f"common.search.noop-index: get_doc")
+        return None
 
     def _error_result(self, error: str) -> SearchResult:
         return self.search_result_class(self, {"error": error, "code": -1})  # type:ignore
@@ -398,32 +296,5 @@ class Index:
         self,
         query: QueryParser,
     ) -> SearchResult:
-        params = query.to_search_params()
-        if settings.DEBUG:
-            logger.debug(f"Typesense: search {self.name} {params}")
-        try:
-            # use multi_search as typesense limits query size for normal search
-            r = self._client.multi_search.perform(
-                cast(MultiSearchRequestSchema, {"searches": [params]}),
-                cast(
-                    MultiSearchCommonParameters,
-                    {"collection": self.read_collection.name},
-                ),
-            )
-        except TYPESENSE_ERRORS as e:
-            logger.error(f"Typesense: error {e}")
-            return self._error_result(str(e))
-        results = r.get("results") if isinstance(r, dict) else None
-        if (
-            not isinstance(results, list)
-            or not results
-            or not isinstance(results[0], dict)
-        ):
-            logger.error(f"Typesense: search {self.name} invalid response {r}")
-            return self._error_result("invalid response")
-        sr = self.search_result_class(self, results[0])
-        if sr.error:
-            logger.error(f"Typesense: search error {sr.error}")
-        elif settings.DEBUG:
-            logger.debug(f"Typesense: search result {sr}")
-        return sr
+        logger.error(f"common.search.noop-index: search")
+        return self._error_result("invalid response")

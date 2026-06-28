@@ -1,12 +1,13 @@
 import re
+import json
 from datetime import timedelta
 from functools import cached_property, reduce
-from typing import TYPE_CHECKING, Iterable, cast
+from typing import TYPE_CHECKING, Iterable, Any
 
 import django_rq
 from django_redis import get_redis_connection
+from django.db import connection
 from loguru import logger
-from rq.job import Job
 
 from common.models.misc import int_
 from common.search import Index, QueryParser, SearchResult
@@ -18,25 +19,10 @@ _PENDING_INDEX_KEY = "pending_catalog_index_ids"
 _PENDING_INDEX_QUEUE = "import"
 _PENDING_INDEX_JOB_ID = "pending_catalog_index_flush"
 
-
 def _update_catalog_index_task():
-    conn = get_redis_connection("default")
-    item_ids = cast(list[bytes], conn.spop(_PENDING_INDEX_KEY, 1000))
-    updated = 0
-    index = CatalogIndex.instance()
-    while item_ids:
-        index.replace_items([int(i) for i in item_ids])
-        updated += len(item_ids)
-        item_ids = cast(list[bytes], conn.spop(_PENDING_INDEX_KEY, 1000))
     logger.info(f"Catalog index updated for {updated} items")
 
-
-def _cat_to_class(cat: str) -> list[str]:
-    from catalog.models import ItemCategory, item_categories
-
-    return [c.__name__ for c in item_categories().get(ItemCategory(cat), [])]
-
-
+# unused but must be there, gets imported by __init__.py
 class CatalogQueryParser(QueryParser):
     fields = [
         "tag",
@@ -54,7 +40,7 @@ class CatalogQueryParser(QueryParser):
         "query_by": "title, people, company, lookup_id, extra_title",
         "sort_by": "_text_match(bucket_size:20):desc,mark_count:desc",
         "per_page": 20,
-        "include_fields": "id, item_id, tag",
+        "include_fields": "id, item_id",
         "highlight_fields": "",
         "facet_by": "item_class",
     }
@@ -129,25 +115,7 @@ class CatalogSearchResult(SearchResult):
 
     @cached_property
     def items(self):
-        from catalog.models import Item
-
-        if not self:
-            return []
-        hits = self.response["hits"]
-        ids = [int(hit["document"]["id"]) for hit in hits]
-        # Public tags are maintained in the index (Item.to_indexable_doc), so
-        # reuse them here instead of re-aggregating journal_tagmember per request
-        # (NEODB-SOCIAL-7KW). Keyed by the indexed item pk; merged items whose
-        # final pk differs keep the per-item ``Item.tags`` fallback.
-        tags_by_id = {
-            int(hit["document"]["id"]): (hit["document"].get("tag") or [])
-            for hit in hits
-        }
-        items = Item.get_final_items(Item.get_by_ids(ids))
-        for item in items:
-            if item.pk in tags_by_id:
-                item.tags = tags_by_id[item.pk]
-        return items
+        return []
 
     def __iter__(self):
         return iter(self.items)
@@ -161,150 +129,51 @@ class CatalogSearchResult(SearchResult):
 
 class CatalogIndex(Index):
     name = "catalog"
-    schema = {
-        "fields": [
-            {
-                "name": "item_id",
-                "type": "int64[]",
-                "sort": False,
-            },
-            {
-                "name": "item_class",
-                "type": "string",
-                "facet": True,
-            },
-            {
-                "name": "date",
-                "type": "int32[]",  # as YYYYMMDD, MM/DD can be 00
-                "facet": True,
-                "optional": True,
-            },
-            {
-                "name": "lookup_id",
-                "type": "string[]",
-                "optional": True,
-            },
-            {
-                "name": "language",
-                "type": "string[]",
-                "facet": True,
-                "optional": True,
-            },
-            {
-                "name": "title",
-                "locale": "zh",
-                "type": "string[]",
-            },
-            {
-                "name": "extra_title",
-                "locale": "zh",
-                "type": "string[]",
-                "optional": True,
-            },
-            {
-                "name": "people",
-                "locale": "zh",
-                "type": "string[]",
-                "optional": True,
-            },
-            {
-                "name": "company",
-                "locale": "zh",
-                "type": "string[]",
-                "optional": True,
-            },
-            {
-                "name": "genre",
-                "type": "string[]",
-                "facet": True,
-                "optional": True,
-            },
-            {
-                "name": "format",
-                "type": "string[]",
-                "facet": True,
-                "optional": True,
-            },
-            {
-                "name": "mark_count",
-                "type": "int64",
-                "optional": True,
-            },
-            {
-                "name": "tag",
-                "locale": "zh",
-                "type": "string[]",
-                "optional": True,
-            },
-            {"name": ".*", "optional": True, "locale": "zh", "type": "auto"},
-        ]
-    }
     search_result_class = CatalogSearchResult
 
     @classmethod
     def items_to_docs(cls, items: "Iterable[Item]") -> list[dict]:
+        logger.info(f"Noop catalog search items_to_docs")
         docs = [i.to_indexable_doc() for i in items]
         return [d for d in docs if d]
 
     def delete_all(self):
-        return self.delete_docs("id", "*")
+        logger.info(f"Noop catalog search delete_all")
+        return 0
+        #return self.delete_docs("id", "*")
 
     def delete(self, item_ids):
-        return self.delete_docs("id", item_ids)
+        logger.info(f"Noop catalog search delete")
+        return True
 
     def replace_items(self, item_ids):
-        from catalog.models import Item
-
-        items = Item.objects.filter(pk__in=item_ids)
-        docs = [
-            i.to_indexable_doc()
-            for i in items
-            if not i.is_deleted and not i.merged_to_item_id
-        ]
-        if docs:
-            self.replace_docs(docs)
-        if len(docs) < len(item_ids):
-            deletes = set(item_ids) - set([i.pk for i in items])
-            self.delete_docs("item_id", deletes)
+        logger.info(f"Noop catalog search replace_items")
+        return True
 
     def replace_item(self, item: "Item"):
-        if not item.pk:
-            logger.error(f"Indexing {item} but no pk")
-            return
-        if item.is_deleted or item.merged_to_item_id:
-            self.delete_docs("id", item.pk)
-        else:
-            doc = item.to_indexable_doc()
-            self.replace_docs([doc])
+        logger.info(f"Noop catalog search replace_item")
 
     @classmethod
     def enqueue_replace_items(cls, item_ids: list[int]):
-        if not item_ids:
-            return
-        try:
-            get_redis_connection("default").sadd(_PENDING_INDEX_KEY, *item_ids)
-            job = Job.fetch(
-                id=_PENDING_INDEX_JOB_ID,
-                connection=django_rq.get_connection(_PENDING_INDEX_QUEUE),
-            )
-            if job.get_status() in ["queued", "scheduled"]:
-                job.cancel()
-        except Exception:
-            pass
-        # using rq's built-in scheduler here, it can be switched to other similar implementations
-        django_rq.get_queue(_PENDING_INDEX_QUEUE).enqueue_in(
-            timedelta(seconds=2),
-            _update_catalog_index_task,
-            job_id=_PENDING_INDEX_JOB_ID,
-        )
+        logger.info(f"Noop catalog search enqueue_replace_items")
 
     def delete_item(self, item: "Item"):
-        if item.pk:
-            self.delete_docs("item_id", item.pk)
+        logger.info(f"Noop catalog search delete_item")
 
     def search(
         self,
         query,
     ) -> CatalogSearchResult:
-        r = super().search(query)
-        return r  # type:ignore
+        logger.info(f"Noop catalog search")
+        
+        response = {
+            "hits": 0,
+            "found": 0,
+            "page": query.page,
+            "request_params": {
+                "q": "",
+                "per_page": -1,
+                "page": query.page,
+            }
+        }
+        return CatalogSearchResult(self, response)
