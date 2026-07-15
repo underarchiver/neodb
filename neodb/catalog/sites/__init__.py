@@ -31,6 +31,7 @@ from .spotify import Spotify
 from .steam import Steam
 from .storygraph import StoryGraph
 from .tmdb import TMDB_Movie
+from .vndb import Vndb
 from .wikidata import WikiData
 from .worldcat import WorldCat
 from .youtube_music import YouTubeMusic
@@ -71,6 +72,7 @@ __all__ = [
     "Steam",
     "StoryGraph",
     "TMDB_Movie",
+    "Vndb",
     "WikiData",
     "WorldCat",
     "Ypshuo",

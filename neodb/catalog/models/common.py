@@ -45,6 +45,7 @@ class SiteName(models.TextChoices):
     StoryGraph = "storygraph", _("StoryGraph")
     YouTubeMusic = "yt_music", _("YouTube Music")
     RateYourMusic = "rateyourmusic", _("RateYourMusic")
+    Vndb = "vndb", _("VNDB")
 
 
 class IdType(models.TextChoices):  # values must be in lowercase
@@ -112,6 +113,7 @@ class IdType(models.TextChoices):  # values must be in lowercase
     MobyGames = "mobygames", _("MobyGames")
     StoryGraph = "storygraph", _("StoryGraph")
     RateYourMusic_Release = "rateyourmusic_release", _("RateYourMusic Release")
+    Vndb = "vndb", _("VNDB")
 
 
 IdealIdTypes = [
