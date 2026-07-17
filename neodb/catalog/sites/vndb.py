@@ -10,6 +10,8 @@ from catalog.models import *
 from common.models.lang import detect_language
 from common.models.misc import uniq
 
+from loguru import logger
+
 @SiteManager.register
 class Vndb(AbstractSite):
     SITE_NAME = SiteName.Vndb
@@ -55,38 +57,6 @@ class Vndb(AbstractSite):
         'Gay ', 'Lesbian ', 'Masturbation', 'Blowjob', 'Anilingus',
     ]
 
-    TAG_TO_GENRE_MAP = {
-        'visual-novel': 'Visual Novel',
-        'rpg': 'RPG',
-        'puzzle': 'Puzzle',
-        'platformer': 'Platformer',
-        'adventure': 'Adventure',
-        'action': 'Action',
-        'simulation': 'Simulation',
-        'strategy': 'Strategy',
-        'horror': 'Horror',
-        'survival': 'Survival',
-        'shooter': 'Shooter',
-        'racing': 'Racing',
-        'sports': 'Sports',
-        'fighting': 'Fighting',
-        'rhythm': 'Rhythm',
-        'music': 'Music',
-        'card-game': 'Card Game',
-        'roguelike': 'Roguelike',
-        'roguelite': 'Roguelite',
-        'metroidvania': 'Metroidvania',
-        'sandbox': 'Sandbox',
-        'dating-sim': 'Dating Sim',
-        'otome': 'Otome',
-        'pixel-art': 'Pixel Art',
-        '2d': '2D',
-        '3d': '3D',
-        'co-op': 'Co-op',
-        'multiplayer': 'Multiplayer',
-        'singleplayer': 'Single-player',
-    }
-
     @classmethod
     def url_to_id(cls, url: str) -> str | None:
         m = re.search(r"vndb\.org/(v\d+)", url)
@@ -109,7 +79,7 @@ class Vndb(AbstractSite):
         # Fetch VN data
         vn_data = self._api_request("vn", {
             "filters": ["id", "=", vn_id],
-            "fields": "title, alttitle, titles{lang,title}, olang, released, languages, platforms, image{url}, description, devstatus, developers{name}, extlinks{url,label}, tags{name,rating}",
+            "fields": "title, alttitle, titles{lang,title}, olang, released, languages, platforms, image{url}, description, devstatus, developers{name}, extlinks{url,label}",
         })
 
         if not vn_data.get("results"):
@@ -122,22 +92,49 @@ class Vndb(AbstractSite):
         try:
             release_resp = self._api_request("release", {
                 "filters": ["vn", "=", ["id", "=", vn_id]],
-                "fields": "title, released, producers{name,developer,publisher}, images{url,type}",
+                "fields": "title, released, producers{name,developer,publisher}, images{url,type}, minage",
             })
             if release_resp.get("results"):
                 release_data = release_resp["results"][0]
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"Error fetching (main) release data: {e}")
+
+        # logger.info(f"(languages before processing patch releases): " + ' '.join(str, vn.get("languages")))
+
+        # re-fetch patch releases (needs extra request with patch = 1 filter
+        # necessary to obtain translation patches)
+        try:
+            patch_release_resp = self._api_request("release", {
+                "filters": ["and", ["vn", "=", ["id", "=", vn_id]], ["patch", "=", "1"]],
+                "fields": "title, released, languages{lang,mtl,main}, producers{name,developer,publisher}, images{url,type}, minage",
+            })
+            #logger.info(f"patch release response: {patch_release_resp}")
+            if patch_release_resp.get("results"):
+                for patch_release in patch_release_resp["results"]:
+                    #logger.info(f" patch release: {patch_release}")
+                    if patch_release.get("languages"):
+                        for patch_release_lang in patch_release["languages"]:
+                            #logger.info(f"  patch_release_lang: {patch_release_lang}")
+                            if patch_release_lang.get("lang"):
+                                if vn.get("languages"):
+                                    if patch_release_lang["lang"] not in vn["languages"]:
+                                        vn["languages"].append(patch_release_lang["lang"])
+                                else:
+                                    vn["languages"] = [ patch_release_lang["lang"] ]
+        except Exception as e:
+            logger.warning(f"Error fetching (patch) release data: {e}")
+
+        # logger.info(f"(languages after processing patch releases): " + ' '.join(str, vn.get("languages")))
 
         # Developers and publishers
-        developers = [d["name"] for d in vn.get("developers", [])]
+        developers = []
         publishers = []
         if release_data and "producers" in release_data:
             for p in release_data["producers"]:
-                if p.get("developer") and p["developer"] not in developers:
-                    developers.append(p["developer"])
+                if p.get("developer"):
+                    developers.append(p["name"])
                 if p.get("publisher"):
-                    publishers.append(p["publisher"])
+                    publishers.append(p["name"])
         if not publishers:
             publishers = developers
 
@@ -161,6 +158,10 @@ class Vndb(AbstractSite):
             if t.get("title") and not any(lt["text"] == t["title"] for lt in localized_titles):
                 localized_titles.append({"lang": t.get("lang", "en"), "text": t["title"]})
 
+        localized_desc = []
+        if vn.get("description"):
+            localized_desc.append({"lang": "en", "text": vn["description"]})
+
         # Cover image
         cover_image = vn.get("image", {}).get("url") if vn.get("image") else None
         if not cover_image and release_data and release_data.get("images"):
@@ -174,27 +175,7 @@ class Vndb(AbstractSite):
                     external_links[link["label"].lower()] = link["url"]
         external_links["vndb"] = f"https://vndb.org/{vn_id}"
 
-        # Tags / Genres
-        tags = []
-        for tag in vn.get("tags", []):
-            tag_name = tag.get("name", "")
-            if not any(tag_name.startswith(prefix) for prefix in self.VNDB_FILTERED_TAG_PREFIXES):
-                tags.append(tag_name)
-
         genres = ["Visual Novel"]
-        for tag_name in tags:
-            # Check if tag maps to a genre
-            genre_name = self.TAG_TO_GENRE_MAP.get(tag_name.lower())
-            if genre_name:
-                genres.append(genre_name)
-            else:
-                # If not in map, just use it as a tag if it's not already a genre
-                # However, the metadata schema for genre might expect genres.
-                # The JS code was: genres: ['Visual Novel', ...filteredTags]
-                # So I should probably just add all filtered tags to genres if they are not already there.
-                if tag_name not in genres:
-                    genres.append(tag_name)
-
         genres = list(set(genres))
 
         # Description
@@ -210,6 +191,7 @@ class Vndb(AbstractSite):
             metadata={
                 "title": vn.get("title", ""),
                 "localized_title": localized_titles,
+                "localized_description": localized_desc,
                 "brief": description,
                 "developer": developers,
                 "publisher": publishers,
