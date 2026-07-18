@@ -45,6 +45,28 @@ class Vndb(AbstractSite):
         'drc': 'Dreamcast',
     }
 
+    #VNDB_ROLE_MAP = {
+    #    'scenario': 'author',
+    #    'director': 'director',
+    #    'chardesign': 'artist',
+    #    'art': 'artist',
+    #    'music': 'composer',
+    #    'songs': '',
+    #    'translator': 'translator',
+    #    'editor': 'crew',
+    #    'qa': 'crew',
+    #    'staff': 'crew',
+    #}
+    # author (scenario writer) is mapped to developer
+    # and neither composer and vocalist nor voice actors can't be mapped
+    # with the "game" item class only having designer, artist, developer, and publisher
+    # as metadata fields/mapped in CREDIT_FIELD_MAPPING
+    VNDB_ROLE_MAP = {
+        'scenario': 'developer',
+        'chardesign': 'designer',
+        'art': 'artist',
+    }
+
     VNDB_STATUS_MAP = {
         0: 'Finished',
         1: 'In development',
@@ -79,7 +101,7 @@ class Vndb(AbstractSite):
         # Fetch VN data
         vn_data = self._api_request("vn", {
             "filters": ["id", "=", vn_id],
-            "fields": "title, alttitle, titles{lang,title}, olang, released, languages, platforms, image{url}, description, devstatus, developers{name}, extlinks{url,label}",
+            "fields": "title, alttitle, titles.lang, titles.title, olang, released, languages, platforms, image.url, description, devstatus, developers.name, extlinks.url, extlinks.label, staff.role, staff.eid, staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description",
         })
 
         if not vn_data.get("results"):
@@ -126,17 +148,26 @@ class Vndb(AbstractSite):
 
         # logger.info(f"(languages after processing patch releases): " + ' '.join(str, vn.get("languages")))
 
-        # Developers and publishers
-        developers = []
+        # note: developer (studio) mapped to neodb's publishers such that
+        # neodb's developers will contain the scenario writer/author
         publishers = []
         if release_data and "producers" in release_data:
             for p in release_data["producers"]:
-                if p.get("developer"):
-                    developers.append(p["name"])
-                if p.get("publisher"):
-                    publishers.append(p["name"])
-        if not publishers:
-            publishers = developers
+                if p.get("developer") or p.get("publisher"):
+                    publishers.append(p.get("name"))
+
+        # other roles
+        developers = []
+        designers = []
+        artists = []
+        for s in vn.get("staff", []):
+            match self.VNDB_ROLE_MAP.get(s.get("role")):
+               case "developer":
+                  developers.append(s.get("name"))
+               case "designer":
+                  designers.append(s.get("name"))
+               case "artist":
+                  artists.append(s.get("name"))
 
         # Platforms
         platforms = []
@@ -195,6 +226,8 @@ class Vndb(AbstractSite):
                 "brief": description,
                 "developer": developers,
                 "publisher": publishers,
+                "designer": designers,
+                "artist": artists,
                 "release_date": release_date,
                 "genre": genres,
                 "platform": platforms,
