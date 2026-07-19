@@ -160,14 +160,82 @@ class Vndb(AbstractSite):
         developers = []
         designers = []
         artists = []
+        related_resources = []
         for s in vn.get("staff", []):
+            mapped = False
             match self.VNDB_ROLE_MAP.get(s.get("role")):
                case "developer":
                   developers.append(s.get("name"))
+                  mapped = True
                case "designer":
                   designers.append(s.get("name"))
+                  mapped = True
                case "artist":
                   artists.append(s.get("name"))
+                  mapped = True
+            if ExternalResource.objects.filter(id_type="vndb", id_value=s.get("id")).exists():
+                continue
+            if mapped:
+                try:
+                    #person = People.create_from_external_resource(
+                    #    {"metadata": {"model": "People", "id_type": "vndb", "id_value": s.get("id"), "name": s.get("name")}}
+                    #)
+                    person = People.objects.create(
+                        people_type="person",
+                        title=s.get("name"),
+                    )
+                    person.metadata = {
+                        #"metadata": {"model": "People", "id_type": "vndb", "id_value": s.get("id"), "name": s.get("name")},
+                        #"content": {"model": "People", "id_type": "vndb", "id_value": s.get("id"), "name": s.get("name")},
+                        "model": "People", "id_type": "vndb", "id_value": s.get("id"), "name": s.get("name"),
+                    }
+                    if s.get("lang"):
+                        person.localized_name = [{"lang": s.get("lang"), "text": s.get("name")}]
+                    person.primary_lookup_id_type = "vndb"
+                    person.primary_lookup_id_value = s.get("id")
+                    person.save()
+                    #FYI: for setting props on create: 
+                    #movie = Movie.objects.create(
+                    #    metadata={
+                    #        "localized_title": [
+                    #            {"lang": "en", "text": "Stub Movie"},
+                    #        ],
+                    #        "director": ["Bryan Cranston"],
+                    #    },
+                    #    primary_lookup_id_type=IdType.TMDB_Movie,
+                    #    primary_lookup_id_value="99999",
+                    #)
+                    #FYI: to create credits manually rather than relying on fetch_linked_reources post-processing:
+                    #ItemCredit.objects.create(
+                    #    item=movie,
+                    #    role=CreditRole.Director,
+                    #    name="Bryan Cranston",
+                    #    order=0,
+                    #)
+                    resource = ExternalResource.objects.create(
+                        item=person,
+                        id_type="vndb",
+                        id_value=s.get("id"),
+                        url="https://vndb.org/" + s.get("id"),
+                        metadata={
+                            #"localized_title": [{"lang": "en", "text": "Stub Movie"}],
+                            #"director": ["Bryan Cranston"],
+                            #"related_resources": related_resources,
+                            "related_resources": {
+                                "model": "People", "id_type": "vndb", "id_value": s.get("id"),
+                                "content": {"metadata": {"model": "People", "id_type": "vndb", "id_value": s.get("id")}},
+                            },
+                        },
+                    )
+                    logger.info("vndb.py: scrape(): created people item with lookup_id_value " + s.get("id"))
+                    #TODO: staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description
+                    related_resources.append({
+                        "model": "People", "id_type": "vndb", "id_value": s.get("id"),
+                        "content": { "metadata": {"model": "People", "id_type": "vndb", "id_value": s.get("id")}},
+                    })
+                except Exception as e:
+                    logger.error(f"Error creating/saving people item: {e}")
+                    return {}
 
         # Platforms
         platforms = []
@@ -218,6 +286,60 @@ class Vndb(AbstractSite):
         # Status
         status = self.VNDB_STATUS_MAP.get(vn.get("devstatus"))
 
+        # TODO: poeple
+        # from douban.py:
+        # No id_type/id_value -- SiteManager.get_site_by_url HEAD-resolves
+        # the redirect to https://www.douban.com/personage/<pid>/ (which
+        # maps to DoubanPersonage). Tag with model=People so the backfill
+        # filter keeps these entries.
+        #resources.append({"model": "People", "url": url, "title": name})
+        # from wikidata.py:
+        #def _extract_people_metadata(self, entity_data, data):
+        #"""Extract People-specific metadata"""
+        ## People uses localized_name/localized_bio instead of localized_title/localized_description
+        #data.metadata["localized_name"] = data.metadata.pop("localized_title", [])
+        #data.metadata["localized_bio"] = data.metadata.pop("localized_description", [])
+        ## Determine people_type from entity types
+        #instance_types = set(
+        #    self._extract_entity_types(entity_data, WikidataProperties.P31)
+        #)
+        #if instance_types & self._ORGANIZATION_TYPES:
+        #    data.metadata["people_type"] = "organization"
+        #data.metadata["birth_date"] = self._extract_date(
+        #    entity_data, WikidataProperties.P569
+        #)
+        #data.metadata["death_date"] = self._extract_date(
+        #    entity_data, WikidataProperties.P570
+        #)
+        #data.metadata["official_site"] = self._extract_url(
+        #    entity_data, WikidataProperties.P856
+        #)
+        # from goodreads.py:
+        #pd = ResourceContent(
+        #    metadata={
+        #        "title": name,
+        #        "localized_name": [{"lang": lang, "text": name}],
+        #        "localized_bio": ([{"lang": lang, "text": bio}] if bio else []),
+        #        "birth_date": born,
+        #        "death_date": died,
+        #        "official_site": website,
+        #        "cover_image_url": cover_url,
+        #    }
+        #)
+
+        #from test_model.py:
+        #person = People.objects.create(
+        #    people_type="person",
+        #    title="Jane Director",
+        #)
+        #person.localized_name = [{"lang": "en", "text": "Jane Director"}]
+        #person.save()
+        #m = self._make_movie()
+        #m.director = [f"{prefix}{person.uuid}"]
+        #m.save()
+        #m.sync_credits_from_metadata()
+        #credit = m.credits.get(role=CreditRole.Director)
+
         pd = ResourceContent(
             metadata={
                 "title": vn.get("title", ""),
@@ -235,6 +357,7 @@ class Vndb(AbstractSite):
                 "official_site": f"https://vndb.org/{vn_id}",
                 "languages": vn.get("languages", []),
                 "status": status,
+                "related_resources": related_resources,
             }
         )
         pd.lookup_ids[IdType.Vndb] = vn_id
