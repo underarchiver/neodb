@@ -280,6 +280,17 @@ class Vndb(AbstractSite):
                 platforms.append(p.upper())
         platforms = list(set(platforms))
 
+        # prefer EN version of title stored in vn["titles"] eg "Kara no Shojo" = official EN title to
+        # vn["title"] = "Kara no Shoujo" = vndb/AniDB-romanized title (and also prefer titles
+        # of patch_releases/translation patches to it, see next section)
+        # (though the newer EN title "The Shell" isn't even in releases?)
+        for t in vn.get("titles", []):
+            if t.get("lang") != "en":
+                continue;
+            logger.info("adding EN localized_titles from vn.titles: t.title=" + t.get("title") + ", t.lang=" + t.get("lang"))
+            if t.get("title") and not any(lt["lang"] == "en" for lt in localized_titles):
+                localized_titles.append({"lang": t.get("lang", "en"), "text": t["title"]})
+
         if vn.get("title"):
             if localized_titles != []:
                 # add VNDB title only if not similar to a title from a patch release/translation
