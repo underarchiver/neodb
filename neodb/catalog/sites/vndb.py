@@ -93,6 +93,30 @@ class Vndb(AbstractSite):
         resp.raise_for_status()
         return resp.json()
 
+    @staticmethod
+    def soundex(token):
+        token = token.upper()
+        soundex = ""
+        soundex += token[0]
+        dictionary = {
+            "BFPV": "1",
+            "CGJKQSXZ": "2",
+            "DT": "3",
+            "L": "4",
+            "MN": "5",
+            "R": "6",
+            "AEIOUHWY": ".",
+        }
+        for char in token[1:]:
+            for key in dictionary.keys():
+                if char in key:
+                    code = dictionary[key]
+                    if code != ".":
+                        if code != soundex[-1]:
+                            soundex += code
+        soundex = soundex[:7].ljust(7, "0")
+        return soundex
+
     def scrape(self) -> ExternalResource:
         vn_id = self.id_value
         if not vn_id:
@@ -123,24 +147,33 @@ class Vndb(AbstractSite):
 
         # logger.info(f"(languages before processing patch releases): " + ' '.join(str, vn.get("languages")))
 
+        localized_titles = []
+
         # re-fetch patch releases (needs extra request with patch = 1 filter
         # necessary to obtain translation patches)
         try:
             patch_release_resp = self._api_request("release", {
                 "filters": ["and", ["vn", "=", ["id", "=", vn_id]], ["patch", "=", "1"]],
-                "fields": "title, released, languages{lang,mtl,main}, producers{name,developer,publisher}, images{url,type}, minage",
+                "fields": "title, released, languages{lang,title,mtl,main}, producers{name,developer,publisher}, images{url,type}, minage",
             })
-            #logger.info(f"patch release response: {patch_release_resp}")
+            logger.info(f"patch release response: {patch_release_resp}")
             if patch_release_resp.get("results"):
                 for patch_release in patch_release_resp["results"]:
-                    #logger.info(f" patch release: {patch_release}")
+                    logger.info(f" patch release: {patch_release}")
                     if patch_release.get("languages"):
                         for patch_release_lang in patch_release["languages"]:
-                            #logger.info(f"  patch_release_lang: {patch_release_lang}")
+                            logger.info(f"  patch_release_lang: {patch_release_lang}")
                             if patch_release_lang.get("lang"):
                                 if vn.get("languages"):
                                     if patch_release_lang["lang"] not in vn["languages"]:
                                         vn["languages"].append(patch_release_lang["lang"])
+                                        logger.info("   patch_release_lang_lang=" + patch_release_lang["lang"] + ", _title=" + patch_release_lang.get("title"))
+                                        # set localized_title from translation patch
+                                        # (won't be reported in titles when querying /vn endpoint!)
+                                        if localized_titles == [] and patch_release_lang["lang"] == "en" and patch_release_lang.get("title"):
+                                            logger.info("Vndb.scrape: setting localized_titles from translation patch")
+                                            #localized_titles = []
+                                            localized_titles.append({"lang": "en", "text": patch_release_lang["title"]})
                                 else:
                                     vn["languages"] = [ patch_release_lang["lang"] ]
         except Exception as e:
@@ -247,15 +280,24 @@ class Vndb(AbstractSite):
                 platforms.append(p.upper())
         platforms = list(set(platforms))
 
-        # Localized titles
-        localized_titles = []
         if vn.get("title"):
-            localized_titles.append({"lang": vn.get("olang", "en"), "text": vn["title"]})
-        if vn.get("alttitle") and vn["alttitle"] != vn["title"]:
-            localized_titles.append({"lang": "ja", "text": vn["alttitle"]})
+            if localized_titles != []:
+                # add VNDB title only if not similar to a title from a patch release/translation
+                #logger.info(f"checking similarity for {localized_titles} vs title in {vn}")
+                logger.info("checking similarity of " + localized_titles[0].get("text") + " vs " + vn["title"])
+                if Vndb.soundex(localized_titles[0].get("text")) != Vndb.soundex(vn["title"]):
+                    localized_titles = [{"lang": localized_titles[0].get("lang"), "text": localized_titles[0].get("text") + " - " + vn["title"]}]
+            else:
+                logger.info("setting localized_titles[0].text to " + vn["title"])
+                localized_titles = [{"lang": "en", "text": vn["title"]}]
+        if vn.get("alttitle") and vn["alttitle"] != vn.get("title") and vn.get("olang") and vn["olang"] != "en":
+            localized_titles.append({"lang": vn["olang"], "text": vn["alttitle"]})
         for t in vn.get("titles", []):
+            logger.info("adding localized_titles from vn.titles: t.title=" + t.get("title") + ", t.lang=" + t.get("lang"))
             if t.get("title") and not any(lt["text"] == t["title"] for lt in localized_titles):
                 localized_titles.append({"lang": t.get("lang", "en"), "text": t["title"]})
+
+        logger.info(f"localized_titles set to {localized_titles}")
 
         localized_desc = []
         if vn.get("description"):
