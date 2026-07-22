@@ -125,7 +125,7 @@ class Vndb(AbstractSite):
         # Fetch VN data
         vn_data = self._api_request("vn", {
             "filters": ["id", "=", vn_id],
-            "fields": "title, alttitle, titles.lang, titles.title, olang, released, languages, platforms, image.url, description, devstatus, developers.name, extlinks.url, extlinks.label, staff.role, staff.eid, staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description",
+            "fields": "title, alttitle, titles.lang, titles.title, olang, released, languages, platforms, image.url, description, devstatus, developers.name, extlinks.url, extlinks.name, staff.role, staff.eid, staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description",
         })
 
         if not vn_data.get("results"):
@@ -319,13 +319,24 @@ class Vndb(AbstractSite):
         if not cover_image and release_data and release_data.get("images"):
             cover_image = release_data["images"][0].get("url")
 
-        # External links
-        external_links = {}
+        # Populate other_lookup_ids from External links eg.
+        # pd.lookup_ids[IdType.WikiData] = wikidata_id
+        # from
+        #"extlinks": [
+        # {
+        #  "name": "jawiki",
+        #  "url": "https://ja.wikipedia.org/wiki/紙の上の魔法使い"
+        # },
+        # {
+        #  "name": "wikidata",
+        #  "url": "https://www.wikidata.org/wiki/Q28693365"
+        # }
+        #],
+        self.__dict__["other_lookup_ids"] = {}
         if vn.get("extlinks"):
             for link in vn["extlinks"]:
-                if link.get("label") and link.get("url"):
-                    external_links[link["label"].lower()] = link["url"]
-        external_links["vndb"] = f"https://vndb.org/{vn_id}"
+                if link.get("name") == "wikidata" and link.get("url"):
+                    self.__dict__["other_lookup_ids"][IdType.WikiData] = str(link.get("url")).split("/")[-1]
 
         genres = ["Visual Novel"]
         genres = list(set(genres))
@@ -411,7 +422,40 @@ class Vndb(AbstractSite):
                 "languages": vn.get("languages", []),
                 "status": status,
                 "related_resources": related_resources,
-            }
+                #"other_lookup_ids": self.other_lookup_ids, # note this is stored but won't make SiteManager create WikiData items/UI show WikiData link
+            },
+            #other_lookup_ids={
+            #    IdType.WikiData: lookup_ids[IdType.WikiData]
+            #}
+            # -> "unexpected keyword argument: 'other_lookup_ids'
         )
         pd.lookup_ids[IdType.Vndb] = vn_id
+
+        #pd.lookup_ids[IdType.WikiData] = lookup_ids[IdType.WikiData]
+        # note adding the WikiData lookup ID here will eventually result in the Steam (!)
+        # key overwriting vndb as primary_lookup_id_type and eg description text
+        # being overwritten by empty text or at least it shows up empty
+        # (as of merge_data_from_external_resource in catalog/models/item.py)
+        # which is most definitely not what we want, hence leaving it out
+
         return pd
+
+    # disabled; while this does work to get WikiData links ino the UI,
+    # the catalog entry is "merged" with WikiData and Steam catalog items,
+    # resulting in the Stream ID becoming the primary lookup id type for
+    # the item, and the text description to become empty/not displayed
+    # (same as described above when supplying WikiData ID via pd.lookup_ids)!
+    def scrape_additional_data(self) -> bool:
+        return False
+        logger.info("scrape_additional_data called")
+        if "other_lookup_ids" in self.__dict__:
+            logger.info("Updating other_lookup_ids with Wikidata ID")
+            if hasattr(self.resource, "other_lookup_ids"):
+                self.resource.other_lookup_ids[IdType.WikiData] = self.__dict__["other_lookup_ids"][IdType.WikiData]
+                self.resource.save(update_fields=["other_lookup_ids"])
+            else:
+                logger.info("resource has no other_lookup_ids field")
+            return True
+        else:
+            logger.info("No other_lookup_ids")
+        return False
