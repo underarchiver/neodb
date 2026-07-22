@@ -79,6 +79,40 @@ class Vndb(AbstractSite):
         'Gay ', 'Lesbian ', 'Masturbation', 'Blowjob', 'Anilingus',
     ]
 
+    TAG_TO_GENRE_MAP = {
+         # top-level VNDB genre categories
+         'Drama': 'Drama',
+         'Romance': 'Romance',
+         'Horror': 'Horror',
+         'Science Fiction': 'Science Fiction',
+         'Comedy': 'Comedy',
+         'Acion': 'Action',
+         'Fantasy': 'Fantasy',
+         'Mystery': 'Mystery',
+         'Educational': 'Educational',
+         'Thriller': 'Thriller',
+         # well-known VN genres (subgroups of the above) reprented in VN tags
+         'Utsuge': 'Utsuge',
+         'Nakige': 'Nakige',
+         'Denpa': 'Denpa',
+         'Hero': 'Otomege',
+         'Otome Game': 'Otomege',
+         'Otoge': 'Otomege',
+         'Otomege': 'Otomege',
+         'GxB Romance': 'Otomege',
+         'Girl x Boy Romance': 'Otomege',
+         'Protagonist from a Different World': 'Isekai',
+         'Hero from a Different World': 'Isekai',
+         'Heroine from a Different World': 'Isekai',
+         # content warnings as genres
+         'Sexual Content': 'Sexual Content',
+         'Gore': 'Gore',
+         'Jumpscares': 'Jumpscares',
+         'Suicide': 'Suicide',
+         'Homicide': 'Homicide',
+         'Gender and Sexually related': 'Gender/Sex related',
+    }
+
     @classmethod
     def url_to_id(cls, url: str) -> str | None:
         m = re.search(r"vndb\.org/(v\d+)", url)
@@ -125,7 +159,7 @@ class Vndb(AbstractSite):
         # Fetch VN data
         vn_data = self._api_request("vn", {
             "filters": ["id", "=", vn_id],
-            "fields": "title, alttitle, titles.lang, titles.title, olang, released, languages, platforms, image.url, description, devstatus, developers.name, extlinks.url, extlinks.name, staff.role, staff.eid, staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description",
+            "fields": "title, alttitle, titles.lang, titles.title, olang, released, languages, platforms, image.url, description, devstatus, developers.name, extlinks.url, extlinks.name, staff.role, staff.eid, staff.note, staff.id, staff.aid, staff.ismain, staff.name, staff.original, staff.lang, staff.gender, staff.description, tags.name",
         })
 
         if not vn_data.get("results"):
@@ -340,6 +374,17 @@ class Vndb(AbstractSite):
 
         genres = ["Visual Novel"]
         genres = list(set(genres))
+
+        # Genres/tags and content warnings
+        for tag in vn.get("tags", []):
+            tag_name = tag.get("name", "")
+            genre_name = self.TAG_TO_GENRE_MAP.get(tag_name)
+            if genre_name and genre_name not in genres:
+                genres.append(genre_name)
+
+        # Add a tag for default release age rating (std game metadata doesn't have a rating field when it should have)
+        if "minage" in release_data:
+            genres.append("R" + str(release_data["minage"]))
 
         # Description
         description = vn.get("description", "")
