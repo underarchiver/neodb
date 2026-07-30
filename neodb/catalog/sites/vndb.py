@@ -73,45 +73,264 @@ class Vndb(AbstractSite):
         2: 'Cancelled',
     }
 
-    VNDB_FILTERED_TAG_PREFIXES = [
-        'Sexual', 'Sex ', 'Rape', 'Nukige', 'Anal', 'Oral', 'Bestiality',
-        'Shotacon', 'Lolicon', 'Incest', 'Yaoi', 'Yuri', 'Hentai',
-        'Gay ', 'Lesbian ', 'Masturbation', 'Blowjob', 'Anilingus',
-    ]
-
-    TAG_TO_GENRE_MAP = {
-         # top-level VNDB genre categories
+    # top-level VNDB genre categories # (at most two are)
+    # (not used/is used inline as literal list instead)
+    TAG_TO_VNDB_GENRE_MAP = {
          'Drama': 'Drama',
          'Romance': 'Romance',
          'Horror': 'Horror',
          'Science Fiction': 'Science Fiction',
          'Comedy': 'Comedy',
-         'Acion': 'Action',
+         'Action': 'Action',
          'Fantasy': 'Fantasy',
          'Mystery': 'Mystery',
          'Educational': 'Educational',
          'Thriller': 'Thriller',
-         # well-known VN genres (subgroups of the above) reprented in VN tags
-         'Utsuge': 'Utsuge',
-         'Nakige': 'Nakige',
-         'Denpa': 'Denpa',
-         'Hero': 'Otomege',
-         'Otome Game': 'Otomege',
+    }
+
+    # map used to determine a specific Japanese VN genre from tags
+    # (note yuri and  yaoi/bara are used unspecifically and as genre, not content warning tag)
+    TAG_TO_JVN_GENRE_MAP = {
+         'Utsuge': 'Utsuge', # plot/type
+         'Nakige': 'Nakige', # plot/type
+         'Denpa': 'Denpa', # theme/horror/psychological
+         'Hero': 'Otomege', # char
+         'Otome Game': 'Otomege', # char/protag/traits/gender/female, theme/romance, plot/type
          'Otoge': 'Otomege',
          'Otomege': 'Otomege',
          'GxB Romance': 'Otomege',
          'Girl x Boy Romance': 'Otomege',
+         'Nukige': 'Nukige', # plot/type/high sex content, theme/sex/"implementation of sex content/"high sex content" 
          'Protagonist from a Different World': 'Isekai',
          'Hero from a Different World': 'Isekai',
          'Heroine from a Different World': 'Isekai',
-         # content warnings as genres
-         'Sexual Content': 'Sexual Content',
-         'Gore': 'Gore',
+         'Lesbian Sex': 'Yuri', # theme/sex/"sex content by participants"/"sex acts by participant's gender"
+         'Lesbian Sex Only': 'Yuri', # theme/sex/"sex content by participants"/"sex acts by participant's gender"/"Lesbian Sex"
+         # TODO: 'Lesbian Rape': 'Yuri',
+         'Lesbian NTR': 'Yuri', # theme/sex/"sex content by participants"/"sex acts by participant's gender"/"Lesbian Sex"
+         # TODO: 'Lesbian Domination'
+         # TODO: 'Lesbian Lolicon'
+         'Girl-on-girl Sex': 'Yuri',
+         'Girl x Girl Sex': 'Yuri',
+         'Female on Female Sex': 'Yuri',
+         'GxG Sex': 'Yuri',
+         'Yuri': 'Yuri',
+         'Girl x Girl Romance': 'Yuri', # theme/romance
+         'Girls Love': 'Yuri', 
+         'GxG Romance': 'Yuri',
+         'Shoujo Ai': 'Yuri',
+         'Yuri Romance': 'Yuri',
+         'Sister/Sister Romance': 'Yuri', # note these are subtags of Incest in VNDB but treated differently here
+         'Clothed Female Naked Female': 'Yuri', # theme/sex/sex content by activity
+         'Male on Male Sex': 'Yaoi', # theme/sex/sex contents by participants/sex acts by participant's gender/
+         'Boy on Boy Sex': 'Yaoi',
+         'Boy x Boy Sex': 'Yaoi',
+         'BxB Sex': 'Yaoi',
+         'Gay Sex': 'Yaoi',
+         'MSM Sex': 'Yaoi',
+         'Man-on-Man Sex': 'Yaoi',
+         'Men with Men Sex': 'Yaoi',
+         'Yaoi': 'Yaoi',
+         'Boys Love': 'Yaoi',
+         'BxB Romance': 'Yaoi',
+         'Shounen Ai': 'Yaoi',
+         'Yaoi Romance': 'Yaoi',
+         'Male on Male Sex Only': 'Yaoi',
+         'Bara Only': 'Yaoi',
+         'Boy on Boy Sex Only': 'Yaoi',
+         'Boy x Boy Sex Only': 'Yaoi',
+         'BxB Sex Only': 'Yaoi',
+         'Yaoi Only': 'Yaoi',
+         'Gay Male Domination': 'Yaoi', # theme/sex/sex content by activity/bdsm, theme/sex/sex content by paricipants/...by paricipant's gender/Male on Male Sex
+         # TODO: change "BxB" to to Yaoi/Bara'? (Yaoi = produced for women, Bara = for men) 
+
+         'Guro': 'Guro', # theme/sex/Darker Sexual Content, Theme/Other Elements/Violence/Graphic Violence/Gore, theme/Other Elements/Bloody Scenes/Gore,
+         'Spontaneous Sex Scenes': 'Nukige', # theme/sex/implementation of sexual content
+         'Poor Excuses for Sex': 'Nukige',
+         'Random Sex Scenes': 'Nukige',
+    }
+
+    # content warnings to be supplied as additional genre tags
+    # top ero content flags would be
+    # lolicon, shotacon (subgenre of yaoi/bara),
+    # siscon, guro, ryona/gyaku-ryona/bdsm, ntr,
+    # ecchi/softcore, chican, LGTBQIA (also used in Japanese) and BDSM
+    # top non-ero content warning: jumpscares, Gore, suicide/homicide,
+    # note this embodies an attempt to classify protag/hero orientation
+    # (unspecific content warning about any kind of non-straight romance)
+    TAG_TO_CONTENT_WARNING_MAP = {
+         #'Sexual Content': 'Eroge', # handled special only when not implied by an ero genre (Yao, Yuri, Nukige, Otomege, Guro) 
+         #'High Sexual Content': 'Eroge', # theme/sex/implementation of sexual content
+         #deleted: 'Very High Sexual Content': 'Eroge', # theme/sex/implementation of sexual content/High Sexual Content
+         'Gore': 'Gore', # Theme/Other Elements/Violence/Graphic Violence, theme/Other Elements/Bloody Scenes,
          'Jumpscares': 'Jumpscares',
          'Suicide': 'Suicide',
          'Homicide': 'Homicide',
-         'Gender and Sexually related': 'Gender/Sex related',
+         'Siscon Protagonist': 'Siscon',
+         'Siscon Hero': 'Siscon',
+         'Protagonist\'s Sister as a Heroine': 'Siscon',
+         'Brother/Sister Romance': 'Siscon',
+         'Incest Romance': 'Incest',
+         'Blood-related Incest': 'Incest',
+         'Brother/Sister Incest': 'Incest',
+         'Blood-related Brother/Sister Incest': 'Incest',
+         'Non-blood-related Incest': 'Incest',
+         'Non-blood-related Brother/Sister Incest': 'Incest',
+         'Blood-related Father/Daughter Incest': 'Incest',
+         'Blood-related Mother/Son Incest': 'Incest',
+         'Twincest': 'Incest',
+         'Non-blood-related Mother/Son Incest': 'Incest',
+         'Cousin Incest': 'Incest',
+         'Blood-related Mother/Daughter Incest': 'Incest',
+         'Non-blood-related Father/Daughter Incest': 'Incest',
+         'Blood-related Aunt/Nephew Incest': 'Incest',
+         'Blood-related Grandmother/Grandson Incest': 'Incest',
+         'Blood-related Uncle/Niece Incest': 'Incest',
+         'Non-blood-related Mother/Daughter Incest': 'Incest',
+         'Blood-related Father/Son Incest': 'Incest',
+         'Blood-related Brother/Brother Incest': 'Incest',
+         'Father/Daughter Incest': 'Incest',
+         'Mother/Daughter Incest': 'Incest',
+         'Mother/Son Incest': 'Incest',
+         'Uncle/Niece Incest': 'Incest',
+         'Aunt/Nephew Incest': 'Incest',
+         'Grandmother/Grandson Incest': 'Incest',
+         'Father/Son Incest': 'Incest',
+         'Grandfather/Granddaughter Incest': 'Incest',
+         'Non-blood-related Brother/Brother Incest': 'Incest',
+         'Uncle/Nephew Incest': 'Incest',
+         'Grandfather/Grandson Incest': 'Incest',
+         'Non-blood-related Uncle/Niece Incest': 'Incest',
+         'Non-blood-related Father/Son Incest': 'Incest',
+         'Aunt/Niece Incest': 'Incest',
+         'Blood-related Cousin Incest': 'Incest',
+         'In-law Incest': 'Incest',
+         'Mother/Daughter Romance': 'Incest',
+         'Brother/Brother Incest': 'Incest',
+         'Unbeknown Incest': 'Incest',
+         'Shimaidon with Twins': 'Incest',
+         'Protagonist\'s Older Brother as a Hero': 'Incest',
+         'Inbreeding': 'Incest',
+         'Sexual Child Abuse': 'Child Abuse',
+         'Sex Involving Children': 'Child Abuse',
+         # handled special: 'Gender and Sexuality related': 'Gender-related',
+         # TODO: 'Sex Change': 'Gender-related',
+         'Lolicon': 'Lolicon',
+         'Lolita Complex': 'Lolicon',
+         'Rorikon': 'Lolicon',
+         'Straight Lolicon': 'Lolicon',
+         'High School Girl Heroine': 'Lolicon',
+         'High School Student Heroine': 'Lolicon',
+         'Shotacon': 'Shotacon',
+         'Straight Shotacon': 'Shotacon',
+         'Gay Shotacon': 'Shotacon',
+         'Rape by Shota': 'Shotacon',
+         'Netorare': 'NTR',
+         'Reverse Netorare': 'NTR',
+         'Netori': 'NTR',
+         'Netorase': 'NTR',
+         'Hitodzuma Heroine': 'NTR',
+         'Hitozuma Heroine': 'NTR',
+         'Wife Heroine': 'NTR',
+         'Netorare Type A': 'NTR',
+         'Netorare Type B': 'NTR',
+         'Netorare Type C': 'NTR',
+         'Unavoidable Netorare': 'NTR',
+         'Reverse Netorase': 'NTR',
+
+         #TODO: 'Male Homosexual NTR': ?
+         'Chikan': 'Chikan',
+         'Chikan Heroine': 'Chikan',
+         'Frotteurism': 'Chikan',
+         'Molestation on Public Transport': 'Chikan',
+
+         #TODO:
+         # "BDSM": ...
+         # "Femdom": ...
+         # 'Musume-type Heroine': ...
+         # 'Text-only Sexual Content': ... (not Only text-only Sexual Content)
+
+         #TODO:
+         #'Battle Royale': 'Homicide'
+         #'Game of Murder': 'Homicide'
+         'Ryona': 'Ryona',
+         'Brocon Protagonist': 'Incest',
+
+         #TODO: 'Bisexual Hero': 'LGTBQIA',
+         #TODO: 'Only Same-Sex Sexual Content': 'LGTBQIA',
+
+         'Transwomen on Male': 'Futa/Transgender',
+         'Male on Transman': 'Futa/Transgender',
+         'Transwoman on Female': 'Futa/Transgender',
+         'Transwoman on Transwoman': 'Futa/Transgender',
+         'Sex Involving Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Sex Involving Transgender Individuals': 'Futa/Transgender',
+         'Sex Involving Non-binary Individuals': 'Futa/Transgender',
+         'Sex Involving Intersex Individuals': 'Futa/Transgender',
+         'Sex Involving Genderqueer Individuals': 'Futa/Transgender',
+         'Sex Involving Futanari': 'Futa/Transgender',
+         'Sex Involving Dickgirls': 'Futa/Transgender',
+         'Sex Between a Female and a Gender Non-conforming Individual': 'Futa/Transgender',
+         'Sex Between a Female and a Transgender Individual': 'Futa/Transgender',
+         'Sex Between a Female and a Non-binary Individual': 'Futa/Transgender',
+         'Sex Between a Female and a Intersex Individual': 'Futa/Transgender',
+         'Sex Between a Female and a Genderqueer Individual': 'Futa/Transgender',
+         'Sex Between a Female and a Futanari': 'Futa/Transgender',
+         'Sex Between a Female and a Dickgirl': 'Futa/Transgender',
+         'Sex Between a Male and a Gender Non-conforming Individual': 'Futa/Transgender',
+         'Sex Between a Male and a Transgender Individual': 'Futa/Transgender',
+         'Sex Between a Male and a Non-binary Individual': 'Futa/Transgender',
+         'Sex Between a Male and a Intersex Individual': 'Futa/Transgender',
+         'Sex Between a Male and a Genderqueer Individual': 'Futa/Transgender',
+         'Sex Between a Male and a Futanari': 'Futa/Transgender',
+         'Sex Between a Male and a Dickgirl': 'Futa/Transgender',
+         'Sex Between Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Sex Between Transgender Individuals': 'Futa/Transgender',
+         'Sex Between Non-binary Individuals': 'Futa/Transgender',
+         'Sex Between Intersex Individuals': 'Futa/Transgender',
+         'Sex Between Genderqueer Individuals': 'Futa/Transgender',
+         'Sex Between Futanari': 'Futa/Transgender',
+         'Sex Between Dickgirls': 'Futa/Transgender',
+         'Group Sex Involving Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex Involving Transgender Individuals': 'Futa/Transgender',
+         'Group Sex Involving Non-binary Individuals': 'Futa/Transgender',
+         'Group Sex Involving Intersex Individuals': 'Futa/Transgender',
+         'Group Sex Involving Genderqueer Individuals': 'Futa/Transgender',
+         'Group Sex Involving Futanari': 'Futa/Transgender',
+         'Group Sex Involving Dickgirls': 'Futa/Transgender',
+         'Group Sex Involving a Mix of Males, Females, and Gender Non-Conforming Individuals': 'Futa/Transgender',
+         'Group Sex of One Female and Multiple Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex of One Female and Several Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex of One Male and Multiple Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex of One Male and Several Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex of Multiple Females and at Least One Gender Non-Conforming Individual': 'Futa/Transgender',
+         'Group Sex of Several Females and at Least One Gender Non-Conforming Individual': 'Futa/Transgender',
+         'Group Sex of Multiple Gender Non-conforming Individuals': 'Futa/Transgender',
+         'Group Sex of Multiple Males and at Least One Gender Non-Conforming Individual': 'Futa/Transgender',
+         'Group Sex of Several Males and at Least One Gender Non-Conforming Individual': 'Futa/Transgender',
+         'Dickgirl on Female': 'Futa/Transgender',
+         'Male on Dickgirl': 'Futa/Transgender',
+         'Dickgirl on Male': 'Futa/Transgender',
+         'Dickgirl Protagonist': 'Futa/Transgender',
+         'Dickgirl Heroine': 'Futa/Transgender',
+         'Hermaphrodite Heroine': 'Futa/Transgender',
+
+         'Bestiality': 'Bestiality'
     }
+
+    #TODO: add a tag for "optional explicit sexual content" including availability of censored releases
+    #"Only Avoidable Sexual Content" -> 'Optional Explicit Content'
+    # "IMPORTANT NOTE: This tag is # for *in-game* avoidance ONLY.
+    # *Do not* tag visual novels with a \"no sexual content patch\", \"all-ages version patch\", etc.
+    # - those are to be specified in the releases section of a visual novel only!**"
+    #'In-game Sexual Content Toggle': 'Optional Explici Content',
+    #'Detached Sexual Content': 'Optional Explicit Content',
+    #'Off Screen Sex Only': 'Optional Explicit Content'
+    #'Text-only Sexual Content Only': 'Optional Explicit Content'
+
+    # TODO:
+    # 'AI-generated Art'
+    # 'Artifical Intelligence Art'
 
     @classmethod
     def url_to_id(cls, url: str) -> str | None:
@@ -150,6 +369,71 @@ class Vndb(AbstractSite):
                             soundex += code
         soundex = soundex[:7].ljust(7, "0")
         return soundex
+
+    def determine_genre(self, tags):
+        # TODO: remove taggs with rating less than 1.0
+
+        genre_name = ""
+
+        # if the tags "LGTBQ issues" or "Gender and Sexuality related" are present
+        # we assume this is a work not targeted at a romantic preference group/fetish
+        if "LGTBQ issues" in tags or "Gender and Sexuality related" in tags:
+            return "LGTBQIA"
+
+        # if a tag for a specific Japanese genre (Nakige, Yurige, etc.) is present in tags,
+        # this will be chosen as genre
+        for tag in tags:
+            tag_name = tag.get("name", "")
+            genre_name = self.TAG_TO_JVN_GENRE_MAP.get(tag_name)
+            if genre_name:
+                return genre_name
+
+        # otherwise, the genre is determined by vndb's major content tags categories
+        num_tagged_top_level_genres = sum(1 for tag in ['Drama', 'Romance', 'Horror', 'Science Fiction', 'Comedy', 'Action', 'Fantasy', 'Mystery', 'Educational', 'Thriller'] if tag in tags)
+
+        if num_tagged_top_level_genres == 1:
+            return next(tag for tag in ['Drama', 'Romance', 'Horror', 'Science Fiction', 'Comedy', 'Action', 'Fantasy', 'Mystery', 'Educational', 'Thriller'] if tag in tags)
+
+        # otherwise remove all but first two top-level genre tags from tags:
+        if num_taggged_top_level_genres > 2:
+            genre_tag_no = 0
+            for t in [tag for tag in tags if tag in ['Drama', 'Romance', 'Horror', 'Science Fiction', 'Comedy', 'Action', 'Fantasy', 'Mystery', 'Educational', 'Thriller']]:
+                genre_tag_no = genre_tag_no + 1
+                if genre_tag_no > 2:
+                    del tags[t]
+
+            # aggregate two categories into a well-known genre hybrid:
+            # (cf https://en.wikipedia.org/wiki/Hybrid_genre)
+            if all(tag in tags for tag in ["Romance", "Comedy"]):
+                return "Romantic Comedy"
+            elif all(tag in tags for tag in ["Action", "Drama"]):
+                return "Action Comedy"
+            elif all(tag in tags for tag in ["Action", "Horror"]):
+                return "Action Horror"
+            elif all(tag in tags for tag in ["Comedy", "Drama"]):
+                return "Comedy Drama"
+            elif all(tag in tags for tag in ["Comedy", "Thriller"]):
+                return "Comedy Thriller"
+            elif all(tag in tags for tag in ["Comedy", "Horror"]):
+                return "Comedy Horror"
+            elif all(tag in tags for tag in ["Comedy", "Fantasy"]):
+                return "Comic Fantasy"
+            elif all(tag in tags for tag in ["Comedy", "Science Ficion"]):
+                return "Comic Sci Fi"
+            elif all(tag in tags for tag in ["Science Fiction", "Action"]):
+                return "Sci Fi Action"
+            elif all(tag in tags for tag in ["Science Fiction", "Fantasy"]):
+                return "Science Fantasy"
+            elif all(tag in tags for tag in ["Horror", "Fantasy"]):
+                return "Dark Fantasy"
+            elif all(tag in tags for tag in ["Romance", "Fantasy"]):
+                return "Romantic Fantasy"
+            elif all(tag in tags for tag in ["Mystery", "Drama"]):
+                return "Mystery Drama"
+            elif all(tag in tags for tag in ["Mystery", "Fantasy"]):
+                return "Mystery Fantasy"
+            
+            return None
 
     def scrape(self) -> ExternalResource:
         vn_id = self.id_value
@@ -375,16 +659,22 @@ class Vndb(AbstractSite):
         genres = ["Visual Novel"]
         genres = list(set(genres))
 
-        # Genres/tags and content warnings
-        for tag in vn.get("tags", []):
-            tag_name = tag.get("name", "")
-            genre_name = self.TAG_TO_GENRE_MAP.get(tag_name)
-            if genre_name and genre_name not in genres:
-                genres.append(genre_name)
+        genre_name = self.determine_genre(vn.get("tags"))
+        if genre_name:
+            genres.append(genre_name)
 
         # Add a tag for default release age rating (std game metadata doesn't have a rating field when it should have)
         if "minage" in release_data:
             genres.append("R" + str(release_data["minage"]))
+
+        # add content warnings
+        for tag in vn.get("tags"):
+            tag_name = tag.get("name", "")
+            genre_name = self.TAG_TO_CONTENT_WARNING_MAP.get(tag_name)
+            if genre_name:
+                genres.append(genre_name)
+            if len(genres) == 5:
+                break;
 
         # Description
         description = vn.get("description", "")
