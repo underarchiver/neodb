@@ -145,9 +145,9 @@ class Vndb(AbstractSite):
          # TODO: change "BxB" to to Yaoi/Bara'? (Yaoi = produced for women, Bara = for men) 
 
          'Guro': 'Guro', # theme/sex/Darker Sexual Content, Theme/Other Elements/Violence/Graphic Violence/Gore, theme/Other Elements/Bloody Scenes/Gore,
-         'Spontaneous Sex Scenes': 'Nukige', # theme/sex/implementation of sexual content
-         'Poor Excuses for Sex': 'Nukige',
-         'Random Sex Scenes': 'Nukige',
+         # NO: (classifies Kara no Shojo a Nukige) 'Spontaneous Sex Scenes': 'Nukige', # theme/sex/implementation of sexual content
+         # NO: (speculative) 'Poor Excuses for Sex': 'Nukige',
+         # NO: (speculative) 'Random Sex Scenes': 'Nukige',
     }
 
     # content warnings to be supplied as additional genre tags
@@ -370,8 +370,8 @@ class Vndb(AbstractSite):
         soundex = soundex[:7].ljust(7, "0")
         return soundex
 
-    def determine_genre(self, tags):
-        # TODO: remove taggs with rating less than 1.0
+    def determine_genre(self, tags, olang):
+        # TODO: remove tags with rating less than 1.0
 
         genre_name = ""
 
@@ -387,6 +387,10 @@ class Vndb(AbstractSite):
             genre_name = self.TAG_TO_JVN_GENRE_MAP.get(tag_name)
             if genre_name:
                 return genre_name
+
+        # otherwise if Sexual Content is tagged and it's a JVN, classify as generic Eroge
+        if olang and olang == "ja" and "Sexual Content" in tags:
+            return "Eroge"
 
         # otherwise, the genre is determined by vndb's major content tags categories
         num_tagged_top_level_genres = sum(1 for tag in ['Drama', 'Romance', 'Horror', 'Science Fiction', 'Comedy', 'Action', 'Fantasy', 'Mystery', 'Educational', 'Thriller'] if tag in tags)
@@ -659,7 +663,7 @@ class Vndb(AbstractSite):
         genres = ["Visual Novel"]
         genres = list(set(genres))
 
-        genre_name = self.determine_genre(vn.get("tags"))
+        genre_name = self.determine_genre(vn.get("tags"), vn.get("olang"))
         if genre_name:
             genres.append(genre_name)
 
