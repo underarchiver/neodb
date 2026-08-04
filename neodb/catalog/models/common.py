@@ -130,6 +130,7 @@ IdealIdTypes = [
     IdType.Itch,
     IdType.WikiData,
     IdType.TMDB_Person,
+    IdType.Vndb,
 ]
 
 

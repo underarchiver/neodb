@@ -79,6 +79,7 @@ class Game(Item):
     steam = PrimaryLookupIdDescriptor(IdType.Steam)
     douban_game = PrimaryLookupIdDescriptor(IdType.DoubanGame)
     itch = PrimaryLookupIdDescriptor(IdType.Itch)
+    vndb = PrimaryLookupIdDescriptor(IdType.Vndb)
 
     METADATA_COPY_LIST = [
         "localized_title",
@@ -169,6 +170,7 @@ class Game(Item):
             IdType.MobyGames,
             IdType.DoubanGame,
             IdType.Bangumi,
+            IdType.Vndb,
         ]
         return [(i.value, i.label) for i in id_types]
 
