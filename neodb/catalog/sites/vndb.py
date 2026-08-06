@@ -770,6 +770,9 @@ class Vndb(AbstractSite):
         )
         pd.lookup_ids[IdType.Vndb] = vn_id
 
+        #if _self.other_lookup_ids[IdType.WikiData]:
+        #if "other_lookup_ids" in self.__dict__ and self.__dict__["other_lookup_ids"][IdType.WikiData]:
+        #    pd.lookup_ids[idType.WikiData] = _self.__dict["other_lookup_ids"][IdType.WikiData]
         #pd.lookup_ids[IdType.WikiData] = lookup_ids[IdType.WikiData]
         # note adding the WikiData lookup ID here will eventually result in the Steam (!)
         # key overwriting vndb as primary_lookup_id_type and eg description text
@@ -785,7 +788,7 @@ class Vndb(AbstractSite):
     # the item, and the text description to become empty/not displayed
     # (same as described above when supplying WikiData ID via pd.lookup_ids)!
     def scrape_additional_data(self) -> bool:
-        return False
+        #return False
         logger.info("scrape_additional_data called")
         if "other_lookup_ids" in self.__dict__:
             logger.info("Updating other_lookup_ids with Wikidata ID")
@@ -798,3 +801,23 @@ class Vndb(AbstractSite):
         else:
             logger.info("No other_lookup_ids")
         return False
+
+    # override get_resource_ready() to enfore ignore_existing_content=False
+    # (otherwise delegating to super method)
+    def get_resource_ready(
+        self,
+        auto_save=True,
+        auto_create=True,
+        auto_link=True,
+        preloaded_content=None,
+        ignore_existing_content=False,
+    ) -> ExternalResource | None:
+        logger.info("get_resource_ready() called: ignore_existing_content=" + str(ignore_existing_content))
+        return super().get_resource_ready(
+            auto_save=auto_save,
+            auto_create=auto_create,
+            auto_link=auto_link,
+            preloaded_content=preloaded_content,
+            #ignore_existing_content=False,
+            ignore_existing_content=ignore_existing_content,
+        )

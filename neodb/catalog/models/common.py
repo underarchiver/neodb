@@ -117,6 +117,7 @@ class IdType(models.TextChoices):  # values must be in lowercase
 
 
 IdealIdTypes = [
+    IdType.Vndb,
     IdType.ISBN,
     IdType.CUBN,
     IdType.ASIN,
@@ -130,7 +131,6 @@ IdealIdTypes = [
     IdType.Itch,
     IdType.WikiData,
     IdType.TMDB_Person,
-    IdType.Vndb,
 ]
 
 
